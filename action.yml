@@ -10,7 +10,7 @@ inputs:
     required: false
     default: ""
   prompt-file:
-    description: "Prompt file path relative to the repository root. Mutually exclusive with `prompt`. Omit both for setup only."
+    description: "Relative paths start at GITHUB_WORKSPACE, regardless of `working-directory`. Mutually exclusive with `prompt`. Omit both for setup only."
     required: false
     default: ""
   output-file:
@@ -42,7 +42,7 @@ inputs:
     required: false
     default: ""
   working-directory:
-    description: "Working directory that Codex should use. Defaults to the repository root."
+    description: "Working directory that Codex should use. Defaults to GITHUB_WORKSPACE."
     required: false
     default: ""
   sandbox:

@@ -151,9 +151,9 @@ step. Keep the files those steps load outside Codex's writable paths. See
 | `service-account-id`     | OpenAI service account selected by the identity mapping. Requires `github-oidc: "true"`.                                                       | `""`        |
 | `responses-api-endpoint` | New proxies use the OpenAI endpoint by default. An override requires `openai-api-key`. Reuse keeps the original endpoint.                      | `""`        |
 | `prompt`                 | Inline prompt. To run Codex, supply exactly one of `prompt` or `prompt-file`. Omit both for setup only.                                        | `""`        |
-| `prompt-file`            | Prompt file path relative to the repository root. Mutually exclusive with `prompt`. Omit both for setup only.                                  | `""`        |
+| `prompt-file`            | Relative paths start at `GITHUB_WORKSPACE`, regardless of `working-directory`. Mutually exclusive with `prompt`. Omit both for setup only.     | `""`        |
 | `output-file`            | File where the final Codex message is written. Leave empty to skip writing a file.                                                             | `""`        |
-| `working-directory`      | Directory passed to `codex exec --cd`. Defaults to the repository root.                                                                        | `""`        |
+| `working-directory`      | Directory passed to `codex exec --cd`. Defaults to `GITHUB_WORKSPACE`.                                                                         | `""`        |
 | `sandbox`                | Legacy sandbox mode. Prefer `permission-profile: ":workspace"` for new workflows. Mutually exclusive with `permission-profile`.               | `""`        |
 | `permission-profile`     | Built-in or configured [Codex permission profile](https://developers.openai.com/codex/permissions) selected through `default_permissions`.      | `""`        |
 | `codex-version`          | Version to install for both `@openai/codex` and `@openai/codex-responses-api-proxy`.                                                           | `""`        |
@@ -168,6 +168,16 @@ step. Keep the files those steps load outside Codex's writable paths. See
 | `allow-users`            | List of GitHub usernames who can trigger the action in addition to those who have write access to the repo.                                    | `""`        |
 | `allow-bots`             | Allow runs triggered by trusted GitHub bot accounts (`github-actions[bot]`) to bypass the write-access check.                                  | `false`     |
 | `allow-bot-users`        | List of GitHub bot usernames that can bypass the write-access check. `*` is not supported; list trusted bots explicitly.                       | `""`        |
+
+The action reads the prompt before starting Codex. If you use `actions/checkout`
+with `path: app`, include `app/` in the prompt path. This example reads
+`.github/codex-prompt.md` from that checkout.
+
+```yaml
+with:
+  working-directory: app
+  prompt-file: app/.github/codex-prompt.md
+```
 
 ## Permission profiles
 
