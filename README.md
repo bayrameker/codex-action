@@ -170,8 +170,9 @@ step. Keep the files those steps load outside Codex's writable paths. See
 | `allow-bot-users`        | List of GitHub bot usernames that can bypass the write-access check. `*` is not supported; list trusted bots explicitly.                       | `""`        |
 
 The action reads the prompt before starting Codex. If you use `actions/checkout`
-with `path: app`, include `app/` in the prompt path. This example reads
-`.github/codex-prompt.md` from that checkout.
+with `path: app`, include `app/` in the prompt path. Without that prefix, the
+action reads `.github/codex-prompt.md` at the workspace root if it exists,
+even when `working-directory` is `app`.
 
 ```yaml
 with:

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -16,11 +17,14 @@ const mainPath = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 /**
  * Runs the bundled `run-codex-exec` command with a generated fake `codex` executable first on
- * `PATH`. The fake captures its arguments and writes a final-message file without making an API
+ * `PATH`. The fake captures its arguments and stdin and writes a final-message file without an API
  * request, so successful cases exercise command construction, process spawning, and output
  * handling without an API key. Validation-error cases assert that the fake was never spawned.
  */
 function runCodexExecWithFakeCodex({
+  workspace,
+  workingDirectory,
+  promptFile = "",
   sandbox = "",
   permissionProfile = "",
   extraArgs = "",
@@ -32,9 +36,10 @@ function runCodexExecWithFakeCodex({
   const fakeCodexPath = path.join(tempDir, "codex.mjs");
   writeFileSync(
     fakeCodexPath,
-    `import { writeFileSync } from "node:fs";
+    `import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
-writeFileSync(process.env.CODEX_CAPTURE_ARGS, JSON.stringify(args));
+const prompt = readFileSync(0, "utf8");
+writeFileSync(process.env.CODEX_CAPTURE_ARGS, JSON.stringify({ args, prompt }));
 const outputIndex = args.indexOf("--output-last-message");
 if (outputIndex < 0 || outputIndex + 1 >= args.length) {
   throw new Error("missing --output-last-message");
@@ -62,13 +67,13 @@ writeFileSync(args[outputIndex + 1], "fake final message\\n");
       mainPath,
       "run-codex-exec",
       "--prompt",
-      "test prompt",
+      promptFile ? "" : "test prompt",
       "--prompt-file",
-      "",
+      promptFile,
       "--codex-home",
       "",
       "--cd",
-      tempDir,
+      workingDirectory ?? tempDir,
       "--extra-args",
       extraArgs,
       "--output-file",
@@ -92,24 +97,60 @@ writeFileSync(args[outputIndex + 1], "fake final message\\n");
       "",
     ],
     {
+      cwd: workspace,
       encoding: "utf8",
       env: {
         ...process.env,
+        GITHUB_WORKSPACE: workspace ?? process.env.GITHUB_WORKSPACE,
         PATH: `${tempDir}${path.delimiter}${process.env.PATH ?? ""}`,
         CODEX_CAPTURE_ARGS: capturePath,
       },
     }
   );
 
-  let capturedArgs = null;
+  let captured = null;
   try {
-    capturedArgs = JSON.parse(readFileSync(capturePath, "utf8"));
+    captured = JSON.parse(readFileSync(capturePath, "utf8"));
   } catch {
     // Expected when argument validation rejects the invocation before spawning Codex.
   }
   rmSync(tempDir, { recursive: true, force: true });
-  return { result, capturedArgs };
+  return { result, capturedArgs: captured?.args ?? null, prompt: captured?.prompt };
 }
+
+test("reads prompt-file from the workspace before applying --cd", (t) => {
+  const workspace = mkdtempSync(path.join(tmpdir(), "codex-action-checkout-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  mkdirSync(path.join(workspace, "app"));
+  writeFileSync(path.join(workspace, "prompt.md"), "root prompt");
+  writeFileSync(path.join(workspace, "app", "prompt.md"), "nested prompt");
+
+  for (const [promptFile, expected] of [
+    ["prompt.md", "root prompt"],
+    ["app/prompt.md", "nested prompt"],
+  ]) {
+    const { result, capturedArgs, prompt } = runCodexExecWithFakeCodex({
+      workspace,
+      workingDirectory: "app",
+      promptFile,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(prompt, expected);
+    const cd = capturedArgs.indexOf("--cd");
+    assert.notEqual(cd, -1);
+    assert.equal(capturedArgs[cd + 1], "app");
+  }
+
+  rmSync(path.join(workspace, "prompt.md"));
+  const { result, capturedArgs } = runCodexExecWithFakeCodex({
+    workspace,
+    workingDirectory: "app",
+    promptFile: "prompt.md",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /ENOENT/);
+  assert.equal(capturedArgs, null);
+});
 
 test("preserves workspace-write as the default legacy sandbox", () => {
   const { result, capturedArgs } = runCodexExecWithFakeCodex();
